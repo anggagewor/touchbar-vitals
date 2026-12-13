@@ -105,6 +105,21 @@ class Layout(unittest.TestCase):
         self.assertIn("22:41", body)
         self.assertIn(tbv.GREEN, body)  # charging
 
+    def test_align_sets_text_anchor(self):
+        for align, anchor in (("left", 'text-anchor="start"'), ("right", 'text-anchor="end"'),
+                              ("center", 'text-anchor="middle"')):
+            tbv.LAYOUT = [("ram", 2, "#111111", align)]
+            self.assertIn(anchor, "".join(tbv.render(VALS)[1].values()), align)
+
+    def test_align_defaults_to_center(self):
+        tbv.LAYOUT = [("ram", 1, "#111111")]
+        self.assertIn('text-anchor="middle"', "".join(tbv.render(VALS)[1].values()))
+
+    def test_align_invalid_raises(self):
+        tbv.LAYOUT = [("ram", 1, "#111111", "top")]
+        with self.assertRaises(ValueError):
+            tbv.render(VALS)
+
     def test_svg_names_are_content_addressed(self):
         tbv.LAYOUT = [("ram", 1, "#111111")]
         a = keys(tbv.render(VALS)[0])[0]["Icon"]

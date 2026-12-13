@@ -26,9 +26,12 @@ FG = "#ffffff"
 GREEN, RED = "#4caf50", "#e53935"
 
 # The bar is split into GRID equal boxes; tiny-dfr always takes the first one for esc.
-# Each entry is (widget, boxes, background colour or None for no background).
+# Each entry is (widget, boxes, background colour or None for no background[, align]).
+# align is "left", "center" (default) or "right"; it only applies to widgets with a background,
+# since tiny-dfr always centres its own buttons.
 # ("gap", N, None) is blank space; unused boxes pad the right end.
 GRID = 13
+ALIGNS = ("left", "center", "right")
 LAYOUT = [
     ("cpu", 1, BG),
     ("ram", 1, BG),
@@ -87,15 +90,18 @@ def native(name, v):
     return 'Text = "%s"' % label(name, v)[0]
 
 
-def svg(width, bg, text=None, fg=FG, icon=None):
+def svg(width, bg, text=None, fg=FG, icon=None, align="center"):
+    pad = 14
+    x, anchor = {"left": (pad, "start"), "center": (width // 2, "middle"), "right": (width - pad, "end")}[align]
     if icon:
         with open(icon, "rb") as f:
             data = base64.b64encode(f.read()).decode()
+        ix = {"start": pad, "middle": (width - 40) // 2, "end": width - pad - 40}[anchor]
         body = ('<image x="%d" y="10" width="40" height="40" xlink:href="data:image/svg+xml;base64,%s"/>'
-                % ((width - 40) // 2, data))
+                % (ix, data))
     else:
         body = ('<text x="%d" y="38" font-family="sans-serif" font-weight="bold" font-size="22" '
-                'fill="%s" text-anchor="middle">%s</text>' % (width // 2, fg, html.escape(text)))
+                'fill="%s" text-anchor="%s">%s</text>' % (x, fg, anchor, html.escape(text)))
     return ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
             'width="%d" height="%d" viewBox="0 0 %d %d"><rect x="1" y="1" width="%d" height="%d" rx="8" '
             'fill="%s"/>%s</svg>' % (width, BAR_H, width, BAR_H, width - 2, BAR_H - 2, bg, body))
@@ -110,23 +116,27 @@ def drawn(content, boxes, unit, svgs):
 
 def render(v):
     """Return (config text, {svg filename: svg}) for values v."""
-    used = 1 + sum(n for _, n, _ in LAYOUT)  # +1: esc
+    used = 1 + sum(entry[1] for entry in LAYOUT)  # +1: esc
     if used > GRID:
         raise ValueError("LAYOUT needs %d boxes but GRID is %d" % (used, GRID))
     svgs, rows = {}, []
     buttons = 1 + len(LAYOUT) + (used < GRID)  # esc + entries + right padding
     unit = (BAR_W - SPACING * (buttons - 1)) / GRID
-    for name, n, bg in LAYOUT:
+    for name, n, bg, *opt in LAYOUT:
+        align = opt[0] if opt else "center"
+        if align not in ALIGNS:
+            raise ValueError("%s: align must be one of %s, not %r" % (name, ALIGNS, align))
         if name == "gap":
             rows.append("    { Stretch = %d }," % n)
             continue
         if bg is None:
             fields = native(name, v)
         elif name in ICONS:
-            fields = drawn(svg(round(unit * n), bg, icon=ICONS[name]), n, unit, svgs) + ", Action = " + ACTIONS[name]
+            fields = (drawn(svg(round(unit * n), bg, icon=ICONS[name], align=align), n, unit, svgs)
+                      + ", Action = " + ACTIONS[name])
         else:
             text, fg = label(name, v)
-            fields = drawn(svg(round(unit * n), bg, text, fg), n, unit, svgs)
+            fields = drawn(svg(round(unit * n), bg, text, fg, align=align), n, unit, svgs)
         rows.append("    { %s, Stretch = %d }," % (fields, n))
     if used < GRID:
         rows.append("    { Stretch = %d }," % (GRID - used))
