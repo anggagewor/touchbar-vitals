@@ -10,8 +10,14 @@ _spec = importlib.util.spec_from_loader("tbv", _loader)
 tbv = importlib.util.module_from_spec(_spec)
 _loader.exec_module(tbv)
 
+VALS = {"cpu": None, "ram": 75, "ssd": 16, "bat": 76, "charging": False, "clock": "22:41"}
 
-class Vitals(unittest.TestCase):
+
+def keys(out):
+    return tomllib.loads(out)["MediaLayerKeys"]
+
+
+class Readers(unittest.TestCase):
     def test_cpu_first_sample_is_none(self):
         pct, sample = tbv.cpu_percent(None, "cpu  100 0 0 900 0 0 0 0 0 0\n")
         self.assertIsNone(pct)
@@ -32,49 +38,79 @@ class Vitals(unittest.TestCase):
     def test_mem_percent(self):
         self.assertEqual(tbv.mem_percent("MemTotal: 1000 kB\nMemFree: 10 kB\nMemAvailable: 250 kB\n"), 75)
 
-    def test_render(self):
-        out = tbv.render(None, 75, 16)
-        for s in ('MediaLayerDefault = true', 'CPU --', 'RAM 75%', 'SSD 16%',
-                  'Action = "Print"', 'Action = ["LeftMeta", "L"]', 'Time = "%H:%M"'):
-            self.assertIn(s, out)
-        cfg = tomllib.loads(out)
-        self.assertTrue(cfg["MediaLayerDefault"])
-        self.assertEqual(len([k for k in cfg["MediaLayerKeys"] if len(k) > 1]), 7)
+
+class Layout(unittest.TestCase):
+    def setUp(self):
+        self.old = tbv.LAYOUT
+
+    def tearDown(self):
+        tbv.LAYOUT = self.old
 
     def boxes(self, out):
-        return 1 + sum(k.get("Stretch", 1) for k in tomllib.loads(out)["MediaLayerKeys"])  # +1 esc
+        return 1 + sum(k.get("Stretch", 1) for k in keys(out))  # +1 esc
 
-    def test_layout_fills_grid(self):
-        self.assertEqual(self.boxes(tbv.render(1, 2, 3)), tbv.GRID)
+    def test_default_layout(self):
+        out, svgs = tbv.render(VALS)
+        cfg = tomllib.loads(out)
+        self.assertTrue(cfg["MediaLayerDefault"])
+        self.assertFalse(cfg["ShowButtonOutlines"])
+        self.assertEqual(self.boxes(out), tbv.GRID)
+        self.assertIn('Action = "Print"', out)
+        self.assertIn('Action = ["LeftMeta", "L"]', out)
+        self.assertEqual(len(cfg["PrimaryLayerKeys"]), 12)  # Fn layer keeps its backgrounds
 
-    def test_layout_pads_with_spacer(self):
-        old = tbv.LAYOUT
-        tbv.LAYOUT = [("cpu", 2), ("lock", 1)]
-        try:
-            out = tbv.render(1, 2, 3)
-            self.assertEqual(self.boxes(out), tbv.GRID)
-            self.assertEqual(tomllib.loads(out)["MediaLayerKeys"][-1], {"Stretch": tbv.GRID - 4})
-        finally:
-            tbv.LAYOUT = old
+    def test_pads_with_spacer(self):
+        tbv.LAYOUT = [("cpu", 2, None), ("lock", 1, None)]
+        out, _ = tbv.render(VALS)
+        self.assertEqual(self.boxes(out), tbv.GRID)
+        self.assertEqual(keys(out)[-1], {"Stretch": tbv.GRID - 4})
 
-    def test_layout_gap_is_blank_spacer(self):
-        old = tbv.LAYOUT
-        tbv.LAYOUT = [("cpu", 1), ("gap", 3), ("lock", 1)]
-        try:
-            keys = tomllib.loads(tbv.render(1, 2, 3))["MediaLayerKeys"]
-            self.assertEqual(keys[1], {"Stretch": 3})
-            self.assertEqual(keys[-1], {"Stretch": tbv.GRID - 6})
-        finally:
-            tbv.LAYOUT = old
+    def test_gap_is_blank_spacer(self):
+        tbv.LAYOUT = [("cpu", 1, None), ("gap", 3, None), ("lock", 1, None)]
+        k = keys(tbv.render(VALS)[0])
+        self.assertEqual(k[1], {"Stretch": 3})
+        self.assertEqual(k[-1], {"Stretch": tbv.GRID - 6})
 
-    def test_layout_overflow_raises(self):
-        old = tbv.LAYOUT
-        tbv.LAYOUT = [("cpu", tbv.GRID)]
-        try:
-            with self.assertRaises(ValueError):
-                tbv.render(1, 2, 3)
-        finally:
-            tbv.LAYOUT = old
+    def test_overflow_raises(self):
+        tbv.LAYOUT = [("cpu", tbv.GRID, None)]
+        with self.assertRaises(ValueError):
+            tbv.render(VALS)
+
+    def test_no_bg_uses_native_button(self):
+        tbv.LAYOUT = [("cpu", 1, None), ("bat", 1, None), ("clock", 1, None), ("shot", 1, None)]
+        k = keys(tbv.render(VALS)[0])
+        self.assertEqual(k[0]["Text"], "CPU --")
+        self.assertEqual(k[1]["Battery"], "both")
+        self.assertEqual(k[2]["Time"], "%H:%M")
+        self.assertEqual(k[3]["Theme"], "Hatter")
+
+    def test_bg_draws_svg_sized_to_boxes(self):
+        tbv.LAYOUT = [("ram", 2, "#123456"), ("lock", 1, "#abcdef")]
+        out, svgs = tbv.render(VALS)
+        k = keys(out)
+        ram, lock = k[0], k[1]
+        self.assertTrue(ram["Icon"].startswith("gen/"))
+        self.assertEqual(ram["IconHeight"], 60)
+        self.assertAlmostEqual(ram["IconWidth"], 2 * lock["IconWidth"], delta=1)
+        ram_svg = svgs[ram["Icon"][4:] + ".svg"]
+        self.assertIn("#123456", ram_svg)
+        self.assertIn("RAM 75%", ram_svg)
+        self.assertIn("data:image/svg+xml;base64,", svgs[lock["Icon"][4:] + ".svg"])
+
+    def test_bg_battery_and_clock_text(self):
+        tbv.LAYOUT = [("bat", 1, "#111111"), ("clock", 1, "#111111")]
+        _, svgs = tbv.render(dict(VALS, charging=True))
+        body = "".join(svgs.values())
+        self.assertIn("76%", body)
+        self.assertIn("22:41", body)
+        self.assertIn(tbv.GREEN, body)  # charging
+
+    def test_svg_names_are_content_addressed(self):
+        tbv.LAYOUT = [("ram", 1, "#111111")]
+        a = keys(tbv.render(VALS)[0])[0]["Icon"]
+        b = keys(tbv.render(dict(VALS, ram=50))[0])[0]["Icon"]
+        self.assertNotEqual(a, b)
+        self.assertEqual(a, keys(tbv.render(VALS)[0])[0]["Icon"])
 
 
 if __name__ == "__main__":

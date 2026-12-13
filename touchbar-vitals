@@ -2,42 +2,49 @@
 """touchbar-vitals: Vitals-style default layer for tiny-dfr on T2 Macs.
 
 Rewrites /etc/tiny-dfr/config.toml (merged by tiny-dfr over its template) with
-live CPU/RAM/disk labels; tiny-dfr reloads the file when it is closed after a write.
-Fn still shows the template's F1-F12 primary layer.
+live widgets; tiny-dfr reloads the file when it is closed after a write.
+Button outlines are a single global switch in tiny-dfr, so they are turned off
+and any widget that wants a background is drawn as an SVG that fills its boxes
+(tiny-dfr renders SVGs through librsvg, keeping their own colours).
 """
+import base64
+import glob
+import hashlib
+import html
+import os
 import shutil
 import sys
 import time
 
 CONFIG = "/etc/tiny-dfr/config.toml"
+GEN_DIR = "/etc/tiny-dfr/gen"
 INTERVAL = 3
+BAR_W, BAR_H, SPACING = 2170, 60, 16  # panel pixels; SPACING is tiny-dfr's gap between buttons
+
+BG = "#333333"       # default widget background
+FG = "#ffffff"
+GREEN, RED = "#4caf50", "#e53935"
 
 # The bar is split into GRID equal boxes; tiny-dfr always takes the first one for esc.
-# Each widget claims N boxes; ("gap", N) is blank space, and unused boxes pad the right end.
+# Each entry is (widget, boxes, background colour or None for no background).
+# ("gap", N, None) is blank space; unused boxes pad the right end.
 GRID = 13
 LAYOUT = [
-    ("cpu", 1),
-    ("ram", 1),
-    ("ssd", 1),
-    ("battery", 1),
-    ("gap", 5),
-    ("shot", 1),
-    ("lock", 1),
-    ("clock", 1),
+    ("cpu", 1, BG),
+    ("ram", 1, BG),
+    ("ssd", 1, BG),
+    ("bat", 1, BG),
+    ("gap", 5, None),
+    ("shot", 1, None),
+    ("lock", 1, None),
+    ("clock", 1, BG),
 ]
 
-
-def widgets(cpu, ram, disk):
-    """TOML fields (without Stretch) for every widget name LAYOUT may use."""
-    return {
-        "cpu": 'Text = "%s"' % ("CPU --" if cpu is None else "CPU %d%%" % cpu),
-        "ram": 'Text = "RAM %d%%"' % ram,
-        "ssd": 'Text = "SSD %d%%"' % disk,
-        "battery": 'Battery = "both", Action = "Battery"',
-        "shot": 'Icon = "applets-screenshooter", Theme = "Hatter", Action = "Print"',
-        "lock": 'Icon = "system-lock-screen", Theme = "Hatter", Action = ["LeftMeta", "L"]',
-        "clock": 'Time = "%H:%M", Action = "Time"',
-    }
+ICONS = {
+    "shot": "/usr/share/icons/Hatter/scalable/apps/applets-screenshooter.svg",
+    "lock": "/usr/share/icons/Hatter/scalable/apps/system-lock-screen.svg",
+}
+ACTIONS = {"shot": '"Print"', "lock": '["LeftMeta", "L"]'}
 
 
 def cpu_percent(prev, stat_text):
@@ -55,16 +62,82 @@ def mem_percent(meminfo_text):
     return round(100 * (1 - kv["MemAvailable"] / kv["MemTotal"]))
 
 
-def render(cpu, ram, disk):
-    used = 1 + sum(n for _, n in LAYOUT)  # +1: esc
+def label(name, v):
+    """(text, colour) a widget shows when we draw it ourselves."""
+    if name == "cpu":
+        return ("CPU --" if v["cpu"] is None else "CPU %d%%" % v["cpu"]), FG
+    if name in ("ram", "ssd"):
+        return "%s %d%%" % (name.upper(), v[name]), FG
+    if name == "bat":  # same colour rules as tiny-dfr's own Battery button
+        return "BAT %d%%" % v["bat"], GREEN if v["charging"] else RED if v["bat"] < 10 else FG
+    if name == "clock":
+        return v["clock"], FG
+    raise KeyError(name)
+
+
+def native(name, v):
+    """TOML fields for tiny-dfr's own button (used when a widget has no background)."""
+    if name in ICONS:
+        icon = os.path.splitext(os.path.basename(ICONS[name]))[0]
+        return 'Icon = "%s", Theme = "Hatter", Action = %s' % (icon, ACTIONS[name])
+    if name == "bat":
+        return 'Battery = "both", Action = "Battery"'
+    if name == "clock":
+        return 'Time = "%H:%M", Action = "Time"'
+    return 'Text = "%s"' % label(name, v)[0]
+
+
+def svg(width, bg, text=None, fg=FG, icon=None):
+    if icon:
+        with open(icon, "rb") as f:
+            data = base64.b64encode(f.read()).decode()
+        body = ('<image x="%d" y="10" width="40" height="40" xlink:href="data:image/svg+xml;base64,%s"/>'
+                % ((width - 40) // 2, data))
+    else:
+        body = ('<text x="%d" y="38" font-family="sans-serif" font-weight="bold" font-size="22" '
+                'fill="%s" text-anchor="middle">%s</text>' % (width // 2, fg, html.escape(text)))
+    return ('<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+            'width="%d" height="%d" viewBox="0 0 %d %d"><rect x="1" y="1" width="%d" height="%d" rx="8" '
+            'fill="%s"/>%s</svg>' % (width, BAR_H, width, BAR_H, width - 2, BAR_H - 2, bg, body))
+
+
+def drawn(content, boxes, unit, svgs):
+    """Register an SVG under its content hash; return its TOML fields."""
+    name = hashlib.sha1(content.encode()).hexdigest()[:16]
+    svgs[name + ".svg"] = content
+    return 'Icon = "gen/%s", IconWidth = %d, IconHeight = %d' % (name, round(unit * boxes), BAR_H)
+
+
+def render(v):
+    """Return (config text, {svg filename: svg}) for values v."""
+    used = 1 + sum(n for _, n, _ in LAYOUT)  # +1: esc
     if used > GRID:
         raise ValueError("LAYOUT needs %d boxes but GRID is %d" % (used, GRID))
-    fields = widgets(cpu, ram, disk)
-    rows = ["    { Stretch = %d }," % n if name == "gap" else "    { %s, Stretch = %d }," % (fields[name], n)
-            for name, n in LAYOUT]
+    svgs, rows = {}, []
+    buttons = 1 + len(LAYOUT) + (used < GRID)  # esc + entries + right padding
+    unit = (BAR_W - SPACING * (buttons - 1)) / GRID
+    for name, n, bg in LAYOUT:
+        if name == "gap":
+            rows.append("    { Stretch = %d }," % n)
+            continue
+        if bg is None:
+            fields = native(name, v)
+        elif name in ICONS:
+            fields = drawn(svg(round(unit * n), bg, icon=ICONS[name]), n, unit, svgs) + ", Action = " + ACTIONS[name]
+        else:
+            text, fg = label(name, v)
+            fields = drawn(svg(round(unit * n), bg, text, fg), n, unit, svgs)
+        rows.append("    { %s, Stretch = %d }," % (fields, n))
     if used < GRID:
         rows.append("    { Stretch = %d }," % (GRID - used))
-    return "MediaLayerDefault = true\nMediaLayerKeys = [\n%s\n]\n" % "\n".join(rows)
+
+    # Outlines are off globally, so the Fn layer's F1-F12 get drawn with the default background too.
+    funit = (BAR_W - SPACING * 12) / 13
+    frows = ['    { %s, Action = "F%d" },' % (drawn(svg(round(funit), BG, "F%d" % i), 1, funit, svgs), i)
+             for i in range(1, 13)]
+    text = ("MediaLayerDefault = true\nShowButtonOutlines = false\n"
+            "MediaLayerKeys = [\n%s\n]\nPrimaryLayerKeys = [\n%s\n]\n" % ("\n".join(rows), "\n".join(frows)))
+    return text, svgs
 
 
 def read(path):
@@ -72,20 +145,43 @@ def read(path):
         return f.read()
 
 
+def battery():
+    base = glob.glob("/sys/class/power_supply/*battery*")[0]
+    return int(read(base + "/capacity")), read(base + "/status").strip() == "Charging"
+
+
+def write(text, svgs):
+    os.makedirs(GEN_DIR, exist_ok=True)
+    for name, content in svgs.items():
+        path = os.path.join(GEN_DIR, name)
+        if not os.path.exists(path):
+            with open(path, "w") as f:
+                f.write(content)
+    with open(CONFIG, "w") as f:
+        f.write(text)
+    for path in glob.glob(os.path.join(GEN_DIR, "*.svg")):  # drop SVGs the new config no longer uses
+        if os.path.basename(path) not in svgs:
+            os.unlink(path)
+
+
 def main():
     prev, last, failing = None, None, False
     while True:
         cpu, prev = cpu_percent(prev, read("/proc/stat"))
         usage = shutil.disk_usage("/")
-        text = render(cpu, mem_percent(read("/proc/meminfo")), round(100 * usage.used / usage.total))
+        bat, charging = battery()
+        text, svgs = render({
+            "cpu": cpu, "ram": mem_percent(read("/proc/meminfo")),
+            "ssd": round(100 * usage.used / usage.total),
+            "bat": bat, "charging": charging, "clock": time.strftime("%H:%M"),
+        })
         if text != last:  # every write makes tiny-dfr reload, so skip unchanged frames
             try:
-                with open(CONFIG, "w") as f:
-                    f.write(text)
+                write(text, svgs)
                 last, failing = text, False
             except OSError as exc:
                 if not failing:
-                    print("touchbar-vitals: cannot write %s: %s" % (CONFIG, exc), file=sys.stderr, flush=True)
+                    print("touchbar-vitals: cannot write config: %s" % exc, file=sys.stderr, flush=True)
                 failing = True
         time.sleep(INTERVAL)
 
