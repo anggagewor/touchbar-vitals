@@ -13,16 +13,17 @@ CONFIG = "/etc/tiny-dfr/config.toml"
 INTERVAL = 3
 
 # The bar is split into GRID equal boxes; tiny-dfr always takes the first one for esc.
-# Each widget claims N boxes; unused boxes become blank space on the right.
+# Each widget claims N boxes; ("gap", N) is blank space, and unused boxes pad the right end.
 GRID = 13
 LAYOUT = [
-    ("cpu", 2),
-    ("ram", 2),
-    ("ssd", 2),
-    ("battery", 2),
+    ("cpu", 1),
+    ("ram", 1),
+    ("ssd", 1),
+    ("battery", 1),
+    ("gap", 5),
     ("shot", 1),
     ("lock", 1),
-    ("clock", 2),
+    ("clock", 1),
 ]
 
 
@@ -59,7 +60,8 @@ def render(cpu, ram, disk):
     if used > GRID:
         raise ValueError("LAYOUT needs %d boxes but GRID is %d" % (used, GRID))
     fields = widgets(cpu, ram, disk)
-    rows = ["    { %s, Stretch = %d }," % (fields[name], n) for name, n in LAYOUT]
+    rows = ["    { Stretch = %d }," % n if name == "gap" else "    { %s, Stretch = %d }," % (fields[name], n)
+            for name, n in LAYOUT]
     if used < GRID:
         rows.append("    { Stretch = %d }," % (GRID - used))
     return "MediaLayerDefault = true\nMediaLayerKeys = [\n%s\n]\n" % "\n".join(rows)

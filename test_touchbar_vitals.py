@@ -39,7 +39,7 @@ class Vitals(unittest.TestCase):
             self.assertIn(s, out)
         cfg = tomllib.loads(out)
         self.assertTrue(cfg["MediaLayerDefault"])
-        self.assertEqual(len(cfg["MediaLayerKeys"]), 7)
+        self.assertEqual(len([k for k in cfg["MediaLayerKeys"] if len(k) > 1]), 7)
 
     def boxes(self, out):
         return 1 + sum(k.get("Stretch", 1) for k in tomllib.loads(out)["MediaLayerKeys"])  # +1 esc
@@ -54,6 +54,16 @@ class Vitals(unittest.TestCase):
             out = tbv.render(1, 2, 3)
             self.assertEqual(self.boxes(out), tbv.GRID)
             self.assertEqual(tomllib.loads(out)["MediaLayerKeys"][-1], {"Stretch": tbv.GRID - 4})
+        finally:
+            tbv.LAYOUT = old
+
+    def test_layout_gap_is_blank_spacer(self):
+        old = tbv.LAYOUT
+        tbv.LAYOUT = [("cpu", 1), ("gap", 3), ("lock", 1)]
+        try:
+            keys = tomllib.loads(tbv.render(1, 2, 3))["MediaLayerKeys"]
+            self.assertEqual(keys[1], {"Stretch": 3})
+            self.assertEqual(keys[-1], {"Stretch": tbv.GRID - 6})
         finally:
             tbv.LAYOUT = old
 
