@@ -37,10 +37,11 @@ GRID = 25
 ALIGNS = ("left", "center", "right")
 LAYOUT = [
     ("cpu", 2, BG),
+    ("temp", 2, BG),
     ("ram", 2, BG),
     ("ssd", 2, BG),
     ("bat", 2, BG),
-    ("gap", 12, None),
+    ("gap", 10, None),
     ("shot", 1, None),
     ("lock", 1, None),
     ("clock", 2, BG),
@@ -63,6 +64,14 @@ def cpu_percent(prev, stat_text):
     return CPU_STEP * round(100 / CPU_STEP * (total - idle) / total), sample
 
 
+def cpu_temp(root="/sys/class/hwmon"):
+    """Whole-CPU temperature in °C (coretemp "Package id 0"), or None if there is no such sensor."""
+    for path in glob.glob(os.path.join(root, "hwmon*", "temp*_label")):
+        if read(path).startswith("Package id"):
+            return round(int(read(path[:-len("label")] + "input")) / 1000)
+    return None
+
+
 def mem_percent(meminfo_text):
     kv = {line.split(":")[0]: int(line.split()[1]) for line in meminfo_text.splitlines() if ":" in line}
     return round(100 * (1 - kv["MemAvailable"] / kv["MemTotal"]))
@@ -72,6 +81,8 @@ def label(name, v):
     """(text, colour) a widget shows when we draw it ourselves."""
     if name == "cpu":
         return ("CPU --" if v["cpu"] is None else "CPU %d%%" % v["cpu"]), FG
+    if name == "temp":
+        return ("TEMP --" if v["temp"] is None else "TEMP %d°C" % v["temp"]), FG
     if name in ("ram", "ssd"):
         return "%s %d%%" % (name.upper(), v[name]), FG
     if name == "bat":  # tiny-dfr's Battery colours, plus BLUE for "Not charging" on AC
@@ -240,7 +251,7 @@ def main():
         usage = shutil.disk_usage("/")
         bat, status = battery()
         text, svgs = render({
-            "cpu": cpu, "ram": mem_percent(read("/proc/meminfo")),
+            "cpu": cpu, "temp": cpu_temp(), "ram": mem_percent(read("/proc/meminfo")),
             "ssd": round(100 * usage.used / usage.total),
             "bat": bat, "charging": status == "Charging",
             "plugged": status in ("Not charging", "Full"), "clock": time.strftime("%H:%M"),

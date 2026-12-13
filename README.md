@@ -82,10 +82,11 @@ BG = "#333333"     # default widget background
 LAYOUT = [
     # (widget, boxes, background or None[, align])
     ("cpu",   2, BG),
+    ("temp",  2, BG),
     ("ram",   2, BG),
     ("ssd",   2, BG),
     ("bat",   2, BG),
-    ("gap",  12, None),          # blank space
+    ("gap",  10, None),          # blank space
     ("shot",  1, None),          # no background: tiny-dfr's own icon button
     ("lock",  1, None),
     ("clock", 2, BG, "right"),   # align: "left" | "center" (default) | "right"
@@ -95,6 +96,7 @@ LAYOUT = [
 | Widget | Shows | Tap |
 |---|---|---|
 | `cpu` | `CPU 25%` (steps of 5, so the bar reloads less) | – |
+| `temp` | `TEMP 56°C`: whole CPU (coretemp `Package id 0`), not per core | – |
 | `ram` | `RAM 61%` | – |
 | `ssd` | `SSD 15%` (root filesystem) | – |
 | `bat` | `BAT 76%`: green while charging, blue on AC but held at the charge limit (`Not charging`), red below 10% | – |

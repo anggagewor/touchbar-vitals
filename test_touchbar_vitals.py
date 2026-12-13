@@ -1,6 +1,7 @@
 import importlib.machinery
 import importlib.util
 import os
+import tempfile
 import tomllib
 import unittest
 
@@ -10,7 +11,7 @@ _spec = importlib.util.spec_from_loader("tbv", _loader)
 tbv = importlib.util.module_from_spec(_spec)
 _loader.exec_module(tbv)
 
-VALS = {"cpu": None, "ram": 75, "ssd": 16, "bat": 76, "charging": False, "plugged": False, "clock": "22:41"}
+VALS = {"cpu": None, "temp": 56, "ram": 75, "ssd": 16, "bat": 76, "charging": False, "plugged": False, "clock": "22:41"}
 
 
 def keys(out):
@@ -38,6 +39,20 @@ class Readers(unittest.TestCase):
     def test_cpu_rounds_to_step(self):  # fewer distinct values, fewer tiny-dfr reloads
         pct, _ = tbv.cpu_percent((900, 1000), "cpu  153 0 0 947 0 0 0 0 0 0\n")
         self.assertEqual(pct, 55)
+
+    def test_cpu_temp_reads_package_sensor(self):
+        with tempfile.TemporaryDirectory() as root:
+            for hw, idx, label, milli in (("hwmon2", 2, "Core 0", "70000"), ("hwmon2", 1, "Package id 0", "56500"),
+                                          ("hwmon5", 1, "Max PECI Reported Temperature (TCMX)", "90000")):
+                os.makedirs(os.path.join(root, hw), exist_ok=True)
+                for suffix, text in (("label", label), ("input", milli)):
+                    with open(os.path.join(root, hw, "temp%d_%s" % (idx, suffix)), "w") as f:
+                        f.write(text + "\n")
+            self.assertEqual(tbv.cpu_temp(root), 56)  # whole-CPU package, not a single core
+
+    def test_cpu_temp_missing_sensor(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.assertIsNone(tbv.cpu_temp(root))
 
     def test_mem_percent(self):
         self.assertEqual(tbv.mem_percent("MemTotal: 1000 kB\nMemFree: 10 kB\nMemAvailable: 250 kB\n"), 75)
@@ -126,6 +141,10 @@ class Layout(unittest.TestCase):
         self.assertIn("76%", body)
         self.assertIn("22:41", body)
         self.assertIn(tbv.GREEN, body)  # charging
+
+    def test_temp_label(self):
+        self.assertEqual(tbv.label("temp", VALS)[0], "TEMP 56°C")
+        self.assertEqual(tbv.label("temp", dict(VALS, temp=None))[0], "TEMP --")
 
     def test_bg_battery_plugged_but_held(self):  # AC on, charge limit reached
         tbv.LAYOUT = [("bat", 1, "#111111")]
