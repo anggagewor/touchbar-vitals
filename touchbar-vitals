@@ -40,9 +40,9 @@ LAYOUT = [
     ("ram", 2, BG),
     ("ssd", 2, BG),
     ("bat", 2, BG),
-    ("gap", 10, None),
-    ("shot", 2, None),
-    ("lock", 2, None),
+    ("gap", 12, None),
+    ("shot", 1, None),
+    ("lock", 1, None),
     ("clock", 2, BG),
 ]
 

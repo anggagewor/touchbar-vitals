@@ -85,9 +85,9 @@ LAYOUT = [
     ("ram",   2, BG),
     ("ssd",   2, BG),
     ("bat",   2, BG),
-    ("gap",  10, None),          # blank space
-    ("shot",  2, None),          # no background: tiny-dfr's own icon button
-    ("lock",  2, None),
+    ("gap",  12, None),          # blank space
+    ("shot",  1, None),          # no background: tiny-dfr's own icon button
+    ("lock",  1, None),
     ("clock", 2, BG, "right"),   # align: "left" | "center" (default) | "right"
 ]
 ```
