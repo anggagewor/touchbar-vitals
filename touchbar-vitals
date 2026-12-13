@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""touchbar-vitals: Vitals-style default layer for tiny-dfr on T2 Macs.
+
+Rewrites /etc/tiny-dfr/config.toml (merged by tiny-dfr over its template) with
+live CPU/RAM/disk labels; tiny-dfr reloads the file when it is closed after a write.
+Fn still shows the template's F1-F12 primary layer.
+"""
+import shutil
+import sys
+import time
+
+CONFIG = "/etc/tiny-dfr/config.toml"
+INTERVAL = 3
+
+
+def cpu_percent(prev, stat_text):
+    """Busy % since prev (idle, total) sample; None on the first sample."""
+    fields = [int(x) for x in stat_text.splitlines()[0].split()[1:]]
+    sample = (fields[3] + fields[4], sum(fields))  # idle + iowait, total
+    if prev is None or sample[1] <= prev[1]:
+        return None, sample
+    idle, total = sample[0] - prev[0], sample[1] - prev[1]
+    return round(100 * (total - idle) / total), sample
+
+
+def mem_percent(meminfo_text):
+    kv = {line.split(":")[0]: int(line.split()[1]) for line in meminfo_text.splitlines() if ":" in line}
+    return round(100 * (1 - kv["MemAvailable"] / kv["MemTotal"]))
+
+
+def render(cpu, ram, disk):
+    cpu_txt = "CPU --" if cpu is None else "CPU %d%%" % cpu
+    return """MediaLayerDefault = true
+MediaLayerKeys = [
+    { Text = "%s", Stretch = 2 },
+    { Text = "RAM %d%%", Stretch = 2 },
+    { Text = "SSD %d%%", Stretch = 2 },
+    { Battery = "both", Action = "Battery", Stretch = 2 },
+    { Icon = "applets-screenshooter", Theme = "Hatter", Action = "Print" },
+    { Icon = "system-lock-screen", Theme = "Hatter", Action = ["LeftMeta", "L"] },
+    { Time = "%%H:%%M", Action = "Time", Stretch = 2 },
+]
+""" % (cpu_txt, ram, disk)
+
+
+def read(path):
+    with open(path) as f:
+        return f.read()
+
+
+def main():
+    prev, last, failing = None, None, False
+    while True:
+        cpu, prev = cpu_percent(prev, read("/proc/stat"))
+        usage = shutil.disk_usage("/")
+        text = render(cpu, mem_percent(read("/proc/meminfo")), round(100 * usage.used / usage.total))
+        if text != last:  # every write makes tiny-dfr reload, so skip unchanged frames
+            try:
+                with open(CONFIG, "w") as f:
+                    f.write(text)
+                last, failing = text, False
+            except OSError as exc:
+                if not failing:
+                    print("touchbar-vitals: cannot write %s: %s" % (CONFIG, exc), file=sys.stderr, flush=True)
+                failing = True
+        time.sleep(INTERVAL)
+
+
+if __name__ == "__main__":
+    main()

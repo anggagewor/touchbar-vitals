@@ -1,0 +1,10 @@
+[Unit]
+Description=Vitals layer for the Touch Bar (tiny-dfr config writer)
+
+[Service]
+ExecStart=%h/.local/bin/touchbar-vitals
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
