@@ -10,7 +10,7 @@ _spec = importlib.util.spec_from_loader("tbv", _loader)
 tbv = importlib.util.module_from_spec(_spec)
 _loader.exec_module(tbv)
 
-VALS = {"cpu": None, "ram": 75, "ssd": 16, "bat": 76, "charging": False, "clock": "22:41"}
+VALS = {"cpu": None, "ram": 75, "ssd": 16, "bat": 76, "charging": False, "plugged": False, "clock": "22:41"}
 
 
 def keys(out):
@@ -35,8 +35,29 @@ class Readers(unittest.TestCase):
         pct, _ = tbv.cpu_percent((900, 1000), "cpu  100 0 0 900 0 0 0 0 0 0\n")
         self.assertIsNone(pct)
 
+    def test_cpu_rounds_to_step(self):  # fewer distinct values, fewer tiny-dfr reloads
+        pct, _ = tbv.cpu_percent((900, 1000), "cpu  153 0 0 947 0 0 0 0 0 0\n")
+        self.assertEqual(pct, 55)
+
     def test_mem_percent(self):
         self.assertEqual(tbv.mem_percent("MemTotal: 1000 kB\nMemFree: 10 kB\nMemAvailable: 250 kB\n"), 75)
+
+
+class Touch(unittest.TestCase):
+    def test_btn_touch_bit(self):
+        keys = bytearray(tbv.KEY_BYTES)
+        self.assertFalse(tbv.pressed(keys))
+        keys[0x14A // 8] = 1 << (0x14A % 8)  # BTN_TOUCH = 330
+        self.assertTrue(tbv.pressed(keys))
+        keys[0x14A // 8] = 0xFF ^ (1 << (0x14A % 8))  # neighbouring keys only
+        self.assertFalse(tbv.pressed(keys))
+
+    def test_unreadable_digitizer_is_not_busy(self):
+        old, tbv.TOUCH_NAME = tbv.TOUCH_NAME, "no such device"
+        try:
+            self.assertFalse(tbv.Touch().busy())
+        finally:
+            tbv.TOUCH_NAME = old
 
 
 class Layout(unittest.TestCase):
@@ -104,6 +125,11 @@ class Layout(unittest.TestCase):
         self.assertIn("76%", body)
         self.assertIn("22:41", body)
         self.assertIn(tbv.GREEN, body)  # charging
+
+    def test_bg_battery_plugged_but_held(self):  # AC on, charge limit reached
+        tbv.LAYOUT = [("bat", 1, "#111111")]
+        _, svgs = tbv.render(dict(VALS, plugged=True))
+        self.assertIn(tbv.BLUE, "".join(svgs.values()))
 
     def test_align_sets_text_anchor(self):
         for align, anchor in (("left", 'text-anchor="start"'), ("right", 'text-anchor="end"'),

@@ -8,6 +8,7 @@ and any widget that wants a background is drawn as an SVG that fills its boxes
 (tiny-dfr renders SVGs through librsvg, keeping their own colours).
 """
 import base64
+import fcntl
 import glob
 import hashlib
 import html
@@ -18,12 +19,13 @@ import time
 
 CONFIG = "/etc/tiny-dfr/config.toml"
 GEN_DIR = "/etc/tiny-dfr/gen"
-INTERVAL = 3
+INTERVAL = 5
+CPU_STEP = 5  # CPU % is shown in steps so the text (and the reload it costs) changes less often
 BAR_W, BAR_H, SPACING = 2170, 60, 16  # panel pixels; SPACING is tiny-dfr's gap between buttons
 
 BG = "#333333"       # default widget background
 FG = "#ffffff"
-GREEN, RED = "#4caf50", "#e53935"
+GREEN, RED, BLUE = "#4caf50", "#e53935", "#29b6f6"  # BLUE: on AC but held at the charge limit
 
 # The bar is split into GRID equal boxes; tiny-dfr always takes the first one for esc.
 # Each entry is (widget, boxes, background colour or None for no background[, align]).
@@ -57,7 +59,7 @@ def cpu_percent(prev, stat_text):
     if prev is None or sample[1] <= prev[1]:
         return None, sample
     idle, total = sample[0] - prev[0], sample[1] - prev[1]
-    return round(100 * (total - idle) / total), sample
+    return CPU_STEP * round(100 / CPU_STEP * (total - idle) / total), sample
 
 
 def mem_percent(meminfo_text):
@@ -71,8 +73,9 @@ def label(name, v):
         return ("CPU --" if v["cpu"] is None else "CPU %d%%" % v["cpu"]), FG
     if name in ("ram", "ssd"):
         return "%s %d%%" % (name.upper(), v[name]), FG
-    if name == "bat":  # same colour rules as tiny-dfr's own Battery button
-        return "BAT %d%%" % v["bat"], GREEN if v["charging"] else RED if v["bat"] < 10 else FG
+    if name == "bat":  # tiny-dfr's Battery colours, plus BLUE for "Not charging" on AC
+        colour = GREEN if v["charging"] else BLUE if v["plugged"] else RED if v["bat"] < 10 else FG
+        return "BAT %d%%" % v["bat"], colour
     if name == "clock":
         return v["clock"], FG
     raise KeyError(name)
@@ -157,7 +160,57 @@ def read(path):
 
 def battery():
     base = glob.glob("/sys/class/power_supply/*battery*")[0]
-    return int(read(base + "/capacity")), read(base + "/status").strip() == "Charging"
+    return int(read(base + "/capacity")), read(base + "/status").strip()
+
+
+# Reloading tiny-dfr while a finger is on the bar can crash it or release the wrong key,
+# so writes wait until the Touch Bar digitizer has been idle for SETTLE seconds.
+TOUCH_NAME = "Apple Inc. Touch Bar Display Touchpad"
+BTN_TOUCH = 0x14A
+KEY_BYTES = 96  # (KEY_MAX + 1) / 8
+EVIOCGKEY = (2 << 30) | (KEY_BYTES << 16) | (ord("E") << 8) | 0x18  # _IOR('E', 0x18, len)
+SETTLE = 0.5
+
+
+def pressed(keys):
+    """BTN_TOUCH bit from an EVIOCGKEY bitmap."""
+    return bool(keys[BTN_TOUCH // 8] >> (BTN_TOUCH % 8) & 1)
+
+
+class Touch:
+    def __init__(self):
+        self.fd, self.active, self.warned = None, 0.0, False
+
+    def _open(self):
+        for path in glob.glob("/sys/class/input/event*/device/name"):
+            if read(path).strip() == TOUCH_NAME:
+                return os.open("/dev/input/" + path.split("/")[4], os.O_RDONLY | os.O_NONBLOCK)
+        raise FileNotFoundError(TOUCH_NAME)
+
+    def busy(self):
+        """True while a finger is on the bar or just lifted. Unreadable digitizer: never busy."""
+        try:
+            if self.fd is None:
+                self.fd = self._open()
+            while True:  # drain queued events: any input means the bar was just used
+                try:
+                    os.read(self.fd, 4096)
+                except BlockingIOError:
+                    break
+                self.active = time.monotonic()
+            # finger state straight from the kernel, so a dropped event can never leave it stuck
+            down = pressed(fcntl.ioctl(self.fd, EVIOCGKEY, bytes(KEY_BYTES)))
+        except OSError as exc:  # no permission yet, or the device went away across suspend
+            if self.fd is not None:
+                os.close(self.fd)
+            self.fd = None
+            if not self.warned:
+                print("touchbar-vitals: cannot read Touch Bar digitizer, writes are not gated: %s" % exc,
+                      file=sys.stderr, flush=True)
+                self.warned = True
+            return False
+        self.warned = False
+        return down or time.monotonic() - self.active < SETTLE
 
 
 def write(text, svgs):
@@ -175,17 +228,20 @@ def write(text, svgs):
 
 
 def main():
-    prev, last, failing = None, None, False
+    prev, last, failing, touch = None, None, False, Touch()
     while True:
         cpu, prev = cpu_percent(prev, read("/proc/stat"))
         usage = shutil.disk_usage("/")
-        bat, charging = battery()
+        bat, status = battery()
         text, svgs = render({
             "cpu": cpu, "ram": mem_percent(read("/proc/meminfo")),
             "ssd": round(100 * usage.used / usage.total),
-            "bat": bat, "charging": charging, "clock": time.strftime("%H:%M"),
+            "bat": bat, "charging": status == "Charging",
+            "plugged": status in ("Not charging", "Full"), "clock": time.strftime("%H:%M"),
         })
-        if text != last:  # every write makes tiny-dfr reload, so skip unchanged frames
+        busy = touch.busy()  # every loop, so the event queue never backs up
+        # every write makes tiny-dfr reload: skip unchanged frames, and retry later while touched
+        if text != last and not busy:
             try:
                 write(text, svgs)
                 last, failing = text, False

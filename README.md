@@ -26,7 +26,7 @@ Other T2 models and distros should work if tiny-dfr runs on them. The panel size
 ## How it works
 
 1. **tiny-dfr merges two configs.** It reads `/usr/share/tiny-dfr/config.toml` (the template) and overlays `/etc/tiny-dfr/config.toml`. The daemon writes only the keys it changes: `MediaLayerDefault = true` (vitals by default, F-keys on Fn), `ShowButtonOutlines`, `MediaLayerKeys` and `PrimaryLayerKeys`.
-2. **tiny-dfr reloads on write.** It watches the config with inotify and rebuilds the layout when the file is closed after a write. The daemon samples every 3 s and rewrites the file **only when the rendered text changes**, so most ticks cause no reload.
+2. **tiny-dfr reloads on write.** It watches the config with inotify and rebuilds the layout when the file is closed after a write. The daemon samples every 5 s and rewrites the file **only when the rendered text changes**, so most ticks cause no reload.
 3. **A fixed box grid.** The bar is split into `GRID` equal boxes (13 by default). tiny-dfr always draws its own **esc** in box 0, and every widget claims N boxes through tiny-dfr's `Stretch`. Unused boxes become a blank spacer on the right, so positions stay stable.
 4. **Backgrounds are SVGs.** tiny-dfr's button outline is one global switch, and it paints every Text/Icon button white. The daemon therefore turns outlines off and draws any widget that has a background colour as an SVG covering its whole box: rounded rect, label, and optional embedded icon. tiny-dfr renders SVGs through librsvg and keeps their colours. Widgets without a background fall back to tiny-dfr's own buttons (`Text`, `Battery`, `Time`, themed `Icon`).
 5. **SVG files are content-addressed.** Generated SVGs go to `/etc/tiny-dfr/gen/<sha1>.svg`, so a changed tile always gets a new file name and tiny-dfr never shows a stale cached icon. Files the current config no longer references are deleted after each write.
@@ -50,6 +50,11 @@ sudo install -d -m 0755 -o "$USER" -g "$USER" /etc/tiny-dfr
 sudo install -m 0644 -o "$USER" -g "$USER" /dev/null /etc/tiny-dfr/config.toml
 sudo systemctl restart tiny-dfr
 
+# One-time, needs sudo: read-only access to the Touch Bar digitizer (only that device),
+# so rewrites wait while a finger is on the bar. Without it the daemon still runs, ungated.
+sed "s/@USER@/$USER/" 70-touchbar-vitals.rules | sudo tee /etc/udev/rules.d/70-touchbar-vitals.rules
+sudo udevadm control --reload && sudo udevadm trigger --action=change --subsystem-match=input
+
 # User service, no sudo
 install -m 0755 touchbar-vitals ~/.local/bin/
 install -Dm 0644 touchbar-vitals.service ~/.config/systemd/user/touchbar-vitals.service
@@ -62,6 +67,7 @@ systemctl --user enable --now touchbar-vitals
 ```bash
 systemctl --user disable --now touchbar-vitals
 rm ~/.local/bin/touchbar-vitals ~/.config/systemd/user/touchbar-vitals.service
+sudo rm /etc/udev/rules.d/70-touchbar-vitals.rules
 sudo rm -r /etc/tiny-dfr && sudo systemctl restart tiny-dfr   # back to tiny-dfr defaults
 ```
 
@@ -88,10 +94,10 @@ LAYOUT = [
 
 | Widget | Shows | Tap |
 |---|---|---|
-| `cpu` | `CPU 23%` | – |
+| `cpu` | `CPU 25%` (steps of 5, so the bar reloads less) | – |
 | `ram` | `RAM 61%` | – |
 | `ssd` | `SSD 15%` (root filesystem) | – |
-| `bat` | `BAT 76%`: green while charging, red below 10% | – |
+| `bat` | `BAT 76%`: green while charging, blue on AC but held at the charge limit (`Not charging`), red below 10% | – |
 | `clock` | `22:41` | – |
 | `shot` | Screenshot icon | `Print` (GNOME screenshot UI) |
 | `lock` | Lock icon | `Super+L` |
@@ -117,15 +123,16 @@ cat /etc/tiny-dfr/config.toml                           # what tiny-dfr is readi
 ```
 
 - **`cannot write config`**: the one-time sudo step has not been run, or `/etc/tiny-dfr` is not owned by your user.
+- **`cannot read Touch Bar digitizer`**: the udev rule is missing, so rewrites are not held during a press. Install it (see Install) and restart the service.
 - **The bar did not change after setup**: restart tiny-dfr once (`sudo systemctl restart tiny-dfr`) so it starts watching the new file.
 - **The panel froze after suspend**: this is a known `appletbdrm` issue and is unrelated to this daemon. Restart tiny-dfr.
 
 ## Known limitations
 
-- **A reload during a press can drop the press.** tiny-dfr looks up the touched button by index when the finger lifts. If the config is rewritten in between, the press can be lost, or tiny-dfr can crash and be restarted by systemd. Rewrites happen only when a value changes, but CPU % changes often. Holding rewrites while a finger is down would need read access to the digitizer (`input` group), which is not done yet.
+- **Reloads are held while the bar is touched.** tiny-dfr looks up the touched button by index when the finger lifts, so a rewrite mid-press could drop the press or crash it. The daemon checks the digitizer (BTN_TOUCH via `EVIOCGKEY`) and waits until the bar has been idle for 0.5 s; the leftover race is the few milliseconds between that check and the write. Rewrites also happen only when the text changes, with CPU in steps of 5% every 5 s.
 - **esc has no background.** tiny-dfr draws esc itself, and outlines are off globally.
 - The Fn layer (F1–F12) is redrawn as SVGs with the default background, so it keeps the boxed look.
-- Values refresh every 3 s, and the clock refreshes once a minute.
+- Values refresh every 5 s, and the clock refreshes once a minute.
 
 ## Development
 
