@@ -27,22 +27,23 @@ BG = "#333333"       # default widget background
 FG = "#ffffff"
 GREEN, RED, BLUE = "#4caf50", "#e53935", "#29b6f6"  # BLUE: on AC but held at the charge limit
 
-# The bar is split into GRID equal boxes; tiny-dfr always takes the first one for esc.
+# The bar is split into GRID equal boxes; tiny-dfr always takes the first one for esc
+# (its width is fixed at 1 box, so a finer GRID also makes esc narrower).
 # Each entry is (widget, boxes, background colour or None for no background[, align]).
 # align is "left", "center" (default) or "right"; it only applies to widgets with a background,
 # since tiny-dfr always centres its own buttons.
 # ("gap", N, None) is blank space; unused boxes pad the right end.
-GRID = 13
+GRID = 25
 ALIGNS = ("left", "center", "right")
 LAYOUT = [
-    ("cpu", 1, BG),
-    ("ram", 1, BG),
-    ("ssd", 1, BG),
-    ("bat", 1, BG),
-    ("gap", 5, None),
-    ("shot", 1, None),
-    ("lock", 1, None),
-    ("clock", 1, BG),
+    ("cpu", 2, BG),
+    ("ram", 2, BG),
+    ("ssd", 2, BG),
+    ("bat", 2, BG),
+    ("gap", 10, None),
+    ("shot", 2, None),
+    ("lock", 2, None),
+    ("clock", 2, BG),
 ]
 
 ICONS = {
@@ -110,11 +111,18 @@ def svg(width, bg, text=None, fg=FG, icon=None, align="center"):
             'fill="%s"/>%s</svg>' % (width, BAR_H, width, BAR_H, width - 2, BAR_H - 2, bg, body))
 
 
-def drawn(content, boxes, unit, svgs):
+def box_px(n, grid=None):
+    """Pixel width of an n-box button, as tiny-dfr lays it out (it also spans the n - 1 gaps)."""
+    grid = grid or GRID
+    unit = (BAR_W - SPACING * (grid - 1)) / grid
+    return round(n * unit + (n - 1) * SPACING)
+
+
+def drawn(content, width, svgs):
     """Register an SVG under its content hash; return its TOML fields."""
     name = hashlib.sha1(content.encode()).hexdigest()[:16]
     svgs[name + ".svg"] = content
-    return 'Icon = "gen/%s", IconWidth = %d, IconHeight = %d' % (name, round(unit * boxes), BAR_H)
+    return 'Icon = "gen/%s", IconWidth = %d, IconHeight = %d' % (name, width, BAR_H)
 
 
 def render(v):
@@ -123,8 +131,6 @@ def render(v):
     if used > GRID:
         raise ValueError("LAYOUT needs %d boxes but GRID is %d" % (used, GRID))
     svgs, rows = {}, []
-    buttons = 1 + len(LAYOUT) + (used < GRID)  # esc + entries + right padding
-    unit = (BAR_W - SPACING * (buttons - 1)) / GRID
     for name, n, bg, *opt in LAYOUT:
         align = opt[0] if opt else "center"
         if align not in ALIGNS:
@@ -135,18 +141,18 @@ def render(v):
         if bg is None:
             fields = native(name, v)
         elif name in ICONS:
-            fields = (drawn(svg(round(unit * n), bg, icon=ICONS[name], align=align), n, unit, svgs)
+            fields = (drawn(svg(box_px(n), bg, icon=ICONS[name], align=align), box_px(n), svgs)
                       + ", Action = " + ACTIONS[name])
         else:
             text, fg = label(name, v)
-            fields = drawn(svg(round(unit * n), bg, text, fg, align=align), n, unit, svgs)
+            fields = drawn(svg(box_px(n), bg, text, fg, align=align), box_px(n), svgs)
         rows.append("    { %s, Stretch = %d }," % (fields, n))
     if used < GRID:
         rows.append("    { Stretch = %d }," % (GRID - used))
 
     # Outlines are off globally, so the Fn layer's F1-F12 get drawn with the default background too.
-    funit = (BAR_W - SPACING * 12) / 13
-    frows = ['    { %s, Action = "F%d" },' % (drawn(svg(round(funit), BG, "F%d" % i), 1, funit, svgs), i)
+    fw = box_px(1, grid=13)  # esc + F1-F12
+    frows = ['    { %s, Action = "F%d" },' % (drawn(svg(fw, BG, "F%d" % i), fw, svgs), i)
              for i in range(1, 13)]
     text = ("MediaLayerDefault = true\nShowButtonOutlines = false\n"
             "MediaLayerKeys = [\n%s\n]\nPrimaryLayerKeys = [\n%s\n]\n" % ("\n".join(rows), "\n".join(frows)))

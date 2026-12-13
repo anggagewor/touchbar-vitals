@@ -27,7 +27,7 @@ Other T2 models and distros should work if tiny-dfr runs on them. The panel size
 
 1. **tiny-dfr merges two configs.** It reads `/usr/share/tiny-dfr/config.toml` (the template) and overlays `/etc/tiny-dfr/config.toml`. The daemon writes only the keys it changes: `MediaLayerDefault = true` (vitals by default, F-keys on Fn), `ShowButtonOutlines`, `MediaLayerKeys` and `PrimaryLayerKeys`.
 2. **tiny-dfr reloads on write.** It watches the config with inotify and rebuilds the layout when the file is closed after a write. The daemon samples every 5 s and rewrites the file **only when the rendered text changes**, so most ticks cause no reload.
-3. **A fixed box grid.** The bar is split into `GRID` equal boxes (13 by default). tiny-dfr always draws its own **esc** in box 0, and every widget claims N boxes through tiny-dfr's `Stretch`. Unused boxes become a blank spacer on the right, so positions stay stable.
+3. **A fixed box grid.** The bar is split into `GRID` equal boxes (25 by default, so esc is half the width of a widget). tiny-dfr always draws its own **esc** in box 0, one box wide (not configurable), and every widget claims N boxes through tiny-dfr's `Stretch`. Unused boxes become a blank spacer on the right, so positions stay stable.
 4. **Backgrounds are SVGs.** tiny-dfr's button outline is one global switch, and it paints every Text/Icon button white. The daemon therefore turns outlines off and draws any widget that has a background colour as an SVG covering its whole box: rounded rect, label, and optional embedded icon. tiny-dfr renders SVGs through librsvg and keeps their colours. Widgets without a background fall back to tiny-dfr's own buttons (`Text`, `Battery`, `Time`, themed `Icon`).
 5. **SVG files are content-addressed.** Generated SVGs go to `/etc/tiny-dfr/gen/<sha1>.svg`, so a changed tile always gets a new file name and tiny-dfr never shows a stale cached icon. Files the current config no longer references are deleted after each write.
 6. **The data sources** are `/proc/stat` (CPU busy % between samples, counting iowait as idle), `/proc/meminfo` (`1 − MemAvailable/MemTotal`), `statvfs("/")`, `/sys/class/power_supply/*battery*/{capacity,status}`, and the local time.
@@ -76,19 +76,19 @@ sudo rm -r /etc/tiny-dfr && sudo systemctl restart tiny-dfr   # back to tiny-dfr
 Edit the constants at the top of `touchbar-vitals`:
 
 ```python
-GRID = 13          # boxes across the bar, esc included (always box 0)
+GRID = 25          # boxes across the bar, esc included (always box 0, 1 box wide)
 BG = "#333333"     # default widget background
 
 LAYOUT = [
     # (widget, boxes, background or None[, align])
-    ("cpu",   1, BG),
-    ("ram",   1, BG),
-    ("ssd",   1, BG),
-    ("bat",   1, BG),
-    ("gap",   5, None),          # blank space
-    ("shot",  1, None),          # no background: tiny-dfr's own icon button
-    ("lock",  1, None),
-    ("clock", 1, BG, "right"),   # align: "left" | "center" (default) | "right"
+    ("cpu",   2, BG),
+    ("ram",   2, BG),
+    ("ssd",   2, BG),
+    ("bat",   2, BG),
+    ("gap",  10, None),          # blank space
+    ("shot",  2, None),          # no background: tiny-dfr's own icon button
+    ("lock",  2, None),
+    ("clock", 2, BG, "right"),   # align: "left" | "center" (default) | "right"
 ]
 ```
 
@@ -105,7 +105,8 @@ LAYOUT = [
 
 Rules:
 - The boxes in `LAYOUT` plus 1 (for esc) must not exceed `GRID`. If they do, the daemon refuses to write and logs `LAYOUT needs N boxes but GRID is M`.
-- A larger `GRID` gives finer boxes, but esc shrinks with them, since it is always one box.
+- A larger `GRID` gives finer boxes, but esc shrinks with them, since it is always one box. At 25, one box is about 71 px; a 1-box text tile like `CPU 25%` would clip, so text widgets need 2 boxes.
+- Tile widths follow tiny-dfr's own layout: `unit = (2170 - 16 * (GRID - 1)) / GRID`, and an N-box button is `N * unit + (N - 1) * 16` px wide (it spans its inner gaps).
 - `align` only affects widgets that have a background, because tiny-dfr centres its own buttons.
 
 Apply a change:
@@ -140,7 +141,7 @@ cat /etc/tiny-dfr/config.toml                           # what tiny-dfr is readi
 python3 -m unittest -v
 ```
 
-The tests cover CPU and memory parsing, grid sums and padding, gaps, overflow, native versus SVG widgets, alignment, and SVG naming.
+The tests cover CPU and memory parsing, grid sums and padding, pixel widths matching tiny-dfr, gaps, overflow, native versus SVG widgets, alignment, and SVG naming.
 
 ## References
 

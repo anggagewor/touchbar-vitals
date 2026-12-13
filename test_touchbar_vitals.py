@@ -112,7 +112,8 @@ class Layout(unittest.TestCase):
         ram, lock = k[0], k[1]
         self.assertTrue(ram["Icon"].startswith("gen/"))
         self.assertEqual(ram["IconHeight"], 60)
-        self.assertAlmostEqual(ram["IconWidth"], 2 * lock["IconWidth"], delta=1)
+        self.assertEqual(ram["IconWidth"], tbv.box_px(2))
+        self.assertEqual(lock["IconWidth"], tbv.box_px(1))
         ram_svg = svgs[ram["Icon"][4:] + ".svg"]
         self.assertIn("#123456", ram_svg)
         self.assertIn("RAM 75%", ram_svg)
@@ -145,6 +146,16 @@ class Layout(unittest.TestCase):
         tbv.LAYOUT = [("ram", 1, "#111111", "top")]
         with self.assertRaises(ValueError):
             tbv.render(VALS)
+
+    def test_box_px_matches_tiny_dfr(self):
+        # tiny-dfr: unit = (2170 - 16 * (GRID - 1)) / GRID; an N-box button also covers its N - 1 gaps
+        self.assertEqual(tbv.box_px(tbv.GRID), tbv.BAR_W)
+        self.assertEqual(tbv.box_px(1, grid=13), 152)  # the old 13-box grid / Fn layer
+        self.assertEqual(tbv.box_px(2, grid=25), 159)
+
+    def test_default_layout_is_25_half_boxes(self):
+        self.assertEqual(tbv.GRID, 25)
+        self.assertEqual(1 + sum(e[1] for e in tbv.LAYOUT), 25)
 
     def test_svg_names_are_content_addressed(self):
         tbv.LAYOUT = [("ram", 1, "#111111")]
