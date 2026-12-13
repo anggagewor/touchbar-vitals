@@ -41,6 +41,31 @@ class Vitals(unittest.TestCase):
         self.assertTrue(cfg["MediaLayerDefault"])
         self.assertEqual(len(cfg["MediaLayerKeys"]), 7)
 
+    def boxes(self, out):
+        return 1 + sum(k.get("Stretch", 1) for k in tomllib.loads(out)["MediaLayerKeys"])  # +1 esc
+
+    def test_layout_fills_grid(self):
+        self.assertEqual(self.boxes(tbv.render(1, 2, 3)), tbv.GRID)
+
+    def test_layout_pads_with_spacer(self):
+        old = tbv.LAYOUT
+        tbv.LAYOUT = [("cpu", 2), ("lock", 1)]
+        try:
+            out = tbv.render(1, 2, 3)
+            self.assertEqual(self.boxes(out), tbv.GRID)
+            self.assertEqual(tomllib.loads(out)["MediaLayerKeys"][-1], {"Stretch": tbv.GRID - 4})
+        finally:
+            tbv.LAYOUT = old
+
+    def test_layout_overflow_raises(self):
+        old = tbv.LAYOUT
+        tbv.LAYOUT = [("cpu", tbv.GRID)]
+        try:
+            with self.assertRaises(ValueError):
+                tbv.render(1, 2, 3)
+        finally:
+            tbv.LAYOUT = old
+
 
 if __name__ == "__main__":
     unittest.main()

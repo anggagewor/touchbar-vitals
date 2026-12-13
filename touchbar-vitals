@@ -12,6 +12,32 @@ import time
 CONFIG = "/etc/tiny-dfr/config.toml"
 INTERVAL = 3
 
+# The bar is split into GRID equal boxes; tiny-dfr always takes the first one for esc.
+# Each widget claims N boxes; unused boxes become blank space on the right.
+GRID = 13
+LAYOUT = [
+    ("cpu", 2),
+    ("ram", 2),
+    ("ssd", 2),
+    ("battery", 2),
+    ("shot", 1),
+    ("lock", 1),
+    ("clock", 2),
+]
+
+
+def widgets(cpu, ram, disk):
+    """TOML fields (without Stretch) for every widget name LAYOUT may use."""
+    return {
+        "cpu": 'Text = "%s"' % ("CPU --" if cpu is None else "CPU %d%%" % cpu),
+        "ram": 'Text = "RAM %d%%"' % ram,
+        "ssd": 'Text = "SSD %d%%"' % disk,
+        "battery": 'Battery = "both", Action = "Battery"',
+        "shot": 'Icon = "applets-screenshooter", Theme = "Hatter", Action = "Print"',
+        "lock": 'Icon = "system-lock-screen", Theme = "Hatter", Action = ["LeftMeta", "L"]',
+        "clock": 'Time = "%H:%M", Action = "Time"',
+    }
+
 
 def cpu_percent(prev, stat_text):
     """Busy % since prev (idle, total) sample; None on the first sample."""
@@ -29,18 +55,14 @@ def mem_percent(meminfo_text):
 
 
 def render(cpu, ram, disk):
-    cpu_txt = "CPU --" if cpu is None else "CPU %d%%" % cpu
-    return """MediaLayerDefault = true
-MediaLayerKeys = [
-    { Text = "%s", Stretch = 2 },
-    { Text = "RAM %d%%", Stretch = 2 },
-    { Text = "SSD %d%%", Stretch = 2 },
-    { Battery = "both", Action = "Battery", Stretch = 2 },
-    { Icon = "applets-screenshooter", Theme = "Hatter", Action = "Print" },
-    { Icon = "system-lock-screen", Theme = "Hatter", Action = ["LeftMeta", "L"] },
-    { Time = "%%H:%%M", Action = "Time", Stretch = 2 },
-]
-""" % (cpu_txt, ram, disk)
+    used = 1 + sum(n for _, n in LAYOUT)  # +1: esc
+    if used > GRID:
+        raise ValueError("LAYOUT needs %d boxes but GRID is %d" % (used, GRID))
+    fields = widgets(cpu, ram, disk)
+    rows = ["    { %s, Stretch = %d }," % (fields[name], n) for name, n in LAYOUT]
+    if used < GRID:
+        rows.append("    { Stretch = %d }," % (GRID - used))
+    return "MediaLayerDefault = true\nMediaLayerKeys = [\n%s\n]\n" % "\n".join(rows)
 
 
 def read(path):
