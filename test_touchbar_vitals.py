@@ -95,6 +95,13 @@ class Layout(unittest.TestCase):
         self.assertIn('Action = ["LeftMeta", "L"]', out)
         self.assertEqual(len(cfg["PrimaryLayerKeys"]), 12)  # Fn layer keeps its backgrounds
 
+    def test_volume_buttons_use_tiny_dfr_icons(self):
+        tbv.LAYOUT = [("vol-", 1, None), ("mute", 1, None), ("vol+", 1, None)]
+        k = keys(tbv.render(VALS)[0])
+        self.assertEqual([b["Action"] for b in k[:3]], ["VolumeDown", "Mute", "VolumeUp"])
+        self.assertEqual(k[0]["Icon"], "volume_down")
+        self.assertNotIn("Theme", k[0])  # bundled icon lives in /usr/share/tiny-dfr, not Hatter
+
     def test_pads_with_spacer(self):
         tbv.LAYOUT = [("cpu", 2, None), ("lock", 1, None)]
         out, _ = tbv.render(VALS)

@@ -41,7 +41,10 @@ LAYOUT = [
     ("ram", 2, BG),
     ("ssd", 2, BG),
     ("bat", 2, BG),
-    ("gap", 10, None),
+    ("gap", 7, None),
+    ("vol-", 1, None),
+    ("mute", 1, None),
+    ("vol+", 1, None),
     ("shot", 1, None),
     ("lock", 1, None),
     ("clock", 2, BG),
@@ -50,8 +53,12 @@ LAYOUT = [
 ICONS = {
     "shot": "/usr/share/icons/Hatter/scalable/apps/applets-screenshooter.svg",
     "lock": "/usr/share/icons/Hatter/scalable/apps/system-lock-screen.svg",
+    "vol-": "/usr/share/tiny-dfr/volume_down.svg",  # Hatter has no scalable volume icons
+    "mute": "/usr/share/tiny-dfr/volume_off.svg",
+    "vol+": "/usr/share/tiny-dfr/volume_up.svg",
 }
-ACTIONS = {"shot": '"Print"', "lock": '["LeftMeta", "L"]'}
+ACTIONS = {"shot": '"Print"', "lock": '["LeftMeta", "L"]',
+           "vol-": '"VolumeDown"', "mute": '"Mute"', "vol+": '"VolumeUp"'}
 
 
 def cpu_percent(prev, stat_text):
@@ -97,7 +104,8 @@ def native(name, v):
     """TOML fields for tiny-dfr's own button (used when a widget has no background)."""
     if name in ICONS:
         icon = os.path.splitext(os.path.basename(ICONS[name]))[0]
-        return 'Icon = "%s", Theme = "Hatter", Action = %s' % (icon, ACTIONS[name])
+        theme = ', Theme = "Hatter"' if "/Hatter/" in ICONS[name] else ""  # else tiny-dfr's own dir
+        return 'Icon = "%s"%s, Action = %s' % (icon, theme, ACTIONS[name])
     if name == "bat":
         return 'Battery = "both", Action = "Battery"'
     if name == "clock":
