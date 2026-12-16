@@ -86,7 +86,10 @@ LAYOUT = [
     ("ram",   2, BG),
     ("ssd",   2, BG),
     ("bat",   2, BG),
-    ("gap",  10, None),          # blank space
+    ("gap",   7, None),          # blank space
+    ("vol-",  1, None),
+    ("mute",  1, None),
+    ("vol+",  1, None),
     ("shot",  1, None),          # no background: tiny-dfr's own icon button
     ("lock",  1, None),
     ("clock", 2, BG, "right"),   # align: "left" | "center" (default) | "right"
@@ -103,6 +106,7 @@ LAYOUT = [
 | `clock` | `22:41` | – |
 | `shot` | Screenshot icon | `Print` (GNOME screenshot UI) |
 | `lock` | Lock icon | `Super+L` |
+| `vol-` / `mute` / `vol+` | tiny-dfr's bundled volume icons | `VolumeDown` / `Mute` / `VolumeUp` |
 | `gap` | nothing | – |
 
 Rules:
