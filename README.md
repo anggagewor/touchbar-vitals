@@ -98,11 +98,11 @@ LAYOUT = [
 
 | Widget | Shows | Tap |
 |---|---|---|
-| `cpu` | `CPU 25%` (steps of 5, so the bar reloads less) | – |
-| `temp` | `TEMP 56°C`: whole CPU (coretemp `Package id 0`), not per core | – |
-| `ram` | `RAM 61%` | – |
-| `ssd` | `SSD 15%` (root filesystem) | – |
-| `bat` | `BAT 76%`: green while charging, blue on AC but held at the charge limit (`Not charging`), red below 10% | – |
+| `cpu` | chip icon + `25%` (steps of 5, so the bar reloads less) | – |
+| `temp` | thermometer icon + `56°C`: whole CPU (coretemp `Package id 0`), not per core | – |
+| `ram` | memory icon + `61%` | – |
+| `ssd` | drive icon + `15%` (root filesystem) | – |
+| `bat` | level-following battery icon + `76%`: green while charging, blue on AC but held at the charge limit (`Not charging`), red below 10% | – |
 | `clock` | `22:41` | – |
 | `shot` | Screenshot icon | `Print` (GNOME screenshot UI) |
 | `lock` | Lock icon | `Super+L` |
@@ -150,6 +150,7 @@ python3 -m unittest -v
 The tests cover CPU and memory parsing, grid sums and padding, pixel widths matching tiny-dfr, gaps, overflow, native versus SVG widgets, alignment, and SVG naming.
 
 ## References
+- Vitals icons: [Material Symbols Rounded](https://fonts.google.com/icons) (Apache-2.0), path data embedded in `GLYPHS`; battery icons are tiny-dfr's bundled ones.
 
 - [AsahiLinux/tiny-dfr](https://github.com/AsahiLinux/tiny-dfr): the Touch Bar daemon this builds on. The config format is documented in `/usr/share/tiny-dfr/config.toml`.
 - [niraj-envision/touch-bar](https://github.com/niraj-envision/touch-bar): a context-aware Touch Bar for Omarchy/Hyprland. The idea of rewriting tiny-dfr's config with generated SVGs, and the reload-during-press caveat, come from there.

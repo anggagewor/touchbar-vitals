@@ -138,7 +138,9 @@ class Layout(unittest.TestCase):
         self.assertEqual(lock["IconWidth"], tbv.box_px(1))
         ram_svg = svgs[ram["Icon"][4:] + ".svg"]
         self.assertIn("#123456", ram_svg)
-        self.assertIn("RAM 75%", ram_svg)
+        self.assertIn(">75%<", ram_svg)
+        self.assertIn(tbv.GLYPHS["ram"], ram_svg)  # icon replaces the "RAM" word
+        self.assertNotIn("RAM", ram_svg)
         self.assertIn("data:image/svg+xml;base64,", svgs[lock["Icon"][4:] + ".svg"])
 
     def test_bg_battery_and_clock_text(self):
@@ -148,6 +150,15 @@ class Layout(unittest.TestCase):
         self.assertIn("76%", body)
         self.assertIn("22:41", body)
         self.assertIn(tbv.GREEN, body)  # charging
+
+    def test_battery_glyph_follows_level_and_charging(self):
+        self.assertIn("battery_3_bar", tbv.battery_icon(dict(VALS, bat=50)))
+        self.assertIn("battery_0_bar", tbv.battery_icon(dict(VALS, bat=3)))
+        self.assertIn("battery_full", tbv.battery_icon(dict(VALS, bat=100)))
+        self.assertIn("battery_charging_full", tbv.battery_icon(dict(VALS, charging=True)))
+        tbv.LAYOUT = [("bat", 2, "#111111")]
+        body = "".join(tbv.render(dict(VALS, charging=True))[1].values())
+        self.assertIn('<path fill="%s"' % tbv.GREEN, body)  # icon takes the state colour too
 
     def test_temp_label(self):
         self.assertEqual(tbv.label("temp", VALS)[0], "TEMP 56°C")

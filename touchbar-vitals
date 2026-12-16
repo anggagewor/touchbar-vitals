@@ -13,6 +13,7 @@ import glob
 import hashlib
 import html
 import os
+import re
 import shutil
 import sys
 import time
@@ -59,6 +60,28 @@ ICONS = {
 }
 ACTIONS = {"shot": '"Print"', "lock": '["LeftMeta", "L"]',
            "vol-": '"VolumeDown"', "mute": '"Mute"', "vol+": '"VolumeUp"'}
+
+# Material Symbols Rounded (Apache-2.0, same set as tiny-dfr's icons), viewBox 0 -960 960 960.
+GLYPHS = {
+    "cpu": "M377-407v-145q0-12.75 8.63-21.38Q394.25-582 407-582h145q12.75 0 21.38 8.62Q582-564.75 582-552v145q0 12.75-8.62 21.37Q564.75-377 552-377H407q-12.75 0-21.37-8.63Q377-394.25 377-407Zm60-30h85v-85h-85v85Zm-77 287v-50H260q-24 0-42-18t-18-42v-100h-50q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h50v-124h-50q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h50v-100q0-24 18-42t42-18h100v-46q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v46h124v-46q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v46h100q24 0 42 18t18 42v100h46q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5h-46v124h46q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5h-46v100q0 24-18 42t-42 18H604v50q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-50H420v50q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37Zm344-110v-444H260v444h444ZM480-480Z",
+    "temp": "M553-580q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h170q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H553Zm0-120q-12.75 0-21.37-8.68-8.63-8.67-8.63-21.5 0-12.82 8.63-21.32 8.62-8.5 21.37-8.5h260q12.75 0 21.38 8.68 8.62 8.67 8.62 21.5 0 12.82-8.62 21.32-8.63 8.5-21.38 8.5H553ZM167-174.24Q114-227.47 114-303q0-48 24-90.5t66-68.5v-286q0-38.33 26.76-65.17 26.77-26.83 65-26.83Q334-840 361-813.17q27 26.84 27 65.17v286q42 26 66 68.5t24 90.5q0 75.53-53 128.76Q372-121 296-121t-129-53.24ZM174-303h244q0-40-19-71.5T348-420l-20-9v-319q0-13.6-9.2-22.8-9.2-9.2-22.8-9.2-13.6 0-22.8 9.2-9.2 9.2-9.2 22.8v319l-20 9q-32 14-51 46t-19 71Z",
+    "ram": "M301.5-378.63q8.5-8.62 8.5-21.37v-160q0-12.75-8.68-21.38-8.67-8.62-21.5-8.62-12.82 0-21.32 8.62-8.5 8.63-8.5 21.38v160q0 12.75 8.68 21.37 8.67 8.63 21.5 8.63 12.82 0 21.32-8.63Zm200 0q8.5-8.62 8.5-21.37v-160q0-12.75-8.68-21.38-8.67-8.62-21.5-8.62-12.82 0-21.32 8.62-8.5 8.63-8.5 21.38v160q0 12.75 8.68 21.37 8.67 8.63 21.5 8.63 12.82 0 21.32-8.63Zm200 0q8.5-8.62 8.5-21.37v-160q0-12.75-8.68-21.38-8.67-8.62-21.5-8.62-12.82 0-21.32 8.62-8.5 8.63-8.5 21.38v160q0 12.75 8.68 21.37 8.67 8.63 21.5 8.63 12.82 0 21.32-8.63ZM140-260h680v-440H140v440Zm0 0v-440 440Zm0 60q-24 0-42-18t-18-42v-440q0-24 18-42t42-18h70v-50q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v50h180v-50q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v50h180v-50q0-12.75 8.68-21.38 8.67-8.62 21.5-8.62 12.82 0 21.32 8.62 8.5 8.63 8.5 21.38v50h70q24 0 42 18t18 42v440q0 24-18 42t-42 18h-70v50q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-50H510v50q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-50H270v50q0 12.75-8.68 21.37-8.67 8.63-21.5 8.63-12.82 0-21.32-8.63-8.5-8.62-8.5-21.37v-50h-70Z",
+    "ssd": "M140-260h680v-280H140v280Zm575.5-104.62q14.5-14.62 14.5-35.5 0-20.88-14.62-35.38-14.62-14.5-35.5-14.5-20.88 0-35.38 14.62-14.5 14.62-14.5 35.5 0 20.88 14.62 35.38 14.62 14.5 35.5 14.5 20.88 0 35.38-14.62ZM880-600h-85L695-700H265L165-600H80l142-142q8-8 19.28-13 11.28-5 23.72-5h430q12.44 0 23.72 5T738-742l142 142ZM140-200q-24.75 0-42.37-17.63Q80-235.25 80-260v-340h800v340q0 24.75-17.62 42.37Q844.75-200 820-200H140Z",
+}
+
+
+def battery_icon(v):
+    """tiny-dfr's bundled battery SVG for the level / charging state."""
+    bars = min(6, v["bat"] * 7 // 100)
+    name = "charging_full" if v["charging"] else "full" if v["bat"] >= 95 else "%d_bar" % bars
+    return "/usr/share/tiny-dfr/battery_%s.svg" % name
+
+
+def glyph(name, v):
+    """Icon path data for a vitals widget, or None."""
+    if name == "bat":
+        return re.search(r' d="([^"]+)"', read(battery_icon(v))).group(1)
+    return GLYPHS.get(name)
 
 
 def cpu_percent(prev, stat_text):
@@ -113,10 +136,15 @@ def native(name, v):
     return 'Text = "%s"' % label(name, v)[0]
 
 
-def svg(width, bg, text=None, fg=FG, icon=None, align="center"):
+def svg(width, bg, text=None, fg=FG, icon=None, align="center", path=None):
     pad = 14
     x, anchor = {"left": (pad, "start"), "center": (width // 2, "middle"), "right": (width - pad, "end")}[align]
-    if icon:
+    if path:  # icon on the left, value aligned in the rest
+        tx = {"start": pad + 34, "middle": (pad + 28 + width) // 2, "end": width - pad}[anchor]
+        body = ('<svg x="%d" y="14" width="32" height="32" viewBox="0 -960 960 960"><path fill="%s" d="%s"/></svg>'
+                '<text x="%d" y="38" font-family="sans-serif" font-weight="bold" font-size="22" fill="%s" '
+                'text-anchor="%s">%s</text>' % (pad - 4, fg, path, tx, fg, anchor, html.escape(text)))
+    elif icon:
         with open(icon, "rb") as f:
             data = base64.b64encode(f.read()).decode()
         ix = {"start": pad, "middle": (width - 40) // 2, "end": width - pad - 40}[anchor]
@@ -164,7 +192,10 @@ def render(v):
                       + ", Action = " + ACTIONS[name])
         else:
             text, fg = label(name, v)
-            fields = drawn(svg(box_px(n), bg, text, fg, align=align), box_px(n), svgs)
+            path = glyph(name, v)
+            if path:
+                text = text.split(" ", 1)[1]  # the icon stands in for the "CPU"/"RAM"/... word
+            fields = drawn(svg(box_px(n), bg, text, fg, align=align, path=path), box_px(n), svgs)
         rows.append("    { %s, Stretch = %d }," % (fields, n))
     if used < GRID:
         rows.append("    { Stretch = %d }," % (GRID - used))
