@@ -125,7 +125,15 @@ class Layout(unittest.TestCase):
         self.assertEqual(k[0]["Text"], "CPU --")
         self.assertEqual(k[1]["Battery"], "both")
         self.assertEqual(k[2]["Time"], "%H:%M")
-        self.assertEqual(k[3]["Theme"], "Hatter")
+        self.assertEqual(k[3]["Action"], "Print")
+
+    def test_shot_lock_drawn_with_material_glyphs(self):
+        tbv.LAYOUT = [("shot", 1, None), ("lock", 1, None)]
+        out, svgs = tbv.render(VALS)
+        for b, name in zip(keys(out)[:2], ("shot", "lock")):
+            body = svgs[b["Icon"][4:] + ".svg"]
+            self.assertIn(tbv.GLYPHS[name], body)
+            self.assertIn('fill="none"', body)  # no background, like tiny-dfr's own buttons
 
     def test_bg_draws_svg_sized_to_boxes(self):
         tbv.LAYOUT = [("ram", 2, "#123456"), ("lock", 1, "#abcdef")]
@@ -141,7 +149,7 @@ class Layout(unittest.TestCase):
         self.assertIn(">75%<", ram_svg)
         self.assertIn(tbv.GLYPHS["ram"], ram_svg)  # icon replaces the "RAM" word
         self.assertNotIn("RAM", ram_svg)
-        self.assertIn("data:image/svg+xml;base64,", svgs[lock["Icon"][4:] + ".svg"])
+        self.assertIn(tbv.GLYPHS["lock"], svgs[lock["Icon"][4:] + ".svg"])
 
     def test_bg_battery_and_clock_text(self):
         tbv.LAYOUT = [("bat", 1, "#111111"), ("clock", 1, "#111111")]

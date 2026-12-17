@@ -19,7 +19,7 @@ It is a single stdlib Python script that runs as a systemd **user** service. The
 | tiny-dfr | `0.3.8-1-resolute` (links librsvg, cairo, pango, fontconfig) |
 | librsvg | 2.61.3 |
 | Python | 3.14 (stdlib only; anything ≥ 3.8 should work, and the tests need ≥ 3.11 for `tomllib`) |
-| Icon theme | Hatter (for the Screenshot and Lock icons) |
+| Icons | Material Symbols Rounded, embedded in the script (no icon theme needed) |
 
 Other T2 models and distros should work if tiny-dfr runs on them. The panel size (2170×60) and the 16 px button gap are hard-coded for the 13"/15" T2 Touch Bar.
 
@@ -37,7 +37,6 @@ Other T2 models and distros should work if tiny-dfr runs on them. The panel size
 
 - A T2 MacBook with a working Touch Bar driver and `tiny-dfr` running (`systemctl status tiny-dfr`)
 - Python 3
-- The Hatter icon theme. Without it, change the paths in `ICONS` to any SVG icons you have.
 
 ## Install
 
@@ -104,7 +103,7 @@ LAYOUT = [
 | `ssd` | drive icon + `15%` (root filesystem) | – |
 | `bat` | level-following battery icon + `76%`: green while charging, blue on AC but held at the charge limit (`Not charging`), red below 10% | – |
 | `clock` | `22:41` | – |
-| `shot` | Screenshot icon | `Print` (GNOME screenshot UI) |
+| `shot` | Screenshot-region icon (drawn, so it matches the vitals icons) | `Print` (GNOME screenshot UI) |
 | `lock` | Lock icon | `Super+L` |
 | `vol-` / `mute` / `vol+` | tiny-dfr's bundled volume icons | `VolumeDown` / `Mute` / `VolumeUp` |
 | `gap` | nothing | – |
