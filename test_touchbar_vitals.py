@@ -168,6 +168,13 @@ class Layout(unittest.TestCase):
         body = "".join(tbv.render(dict(VALS, charging=True))[1].values())
         self.assertIn('<path fill="%s"' % tbv.GREEN, body)  # icon takes the state colour too
 
+    def test_one_box_vital_stacks_icon_over_value(self):
+        tbv.LAYOUT = [("temp", 1, "#111111")]
+        body = "".join(tbv.render(VALS)[1].values())
+        w = tbv.box_px(1)
+        self.assertIn('<text x="%d"' % (w // 2), body)  # value centred under the icon, not beside it
+        self.assertIn(">56°C<", body)
+
     def test_temp_label(self):
         self.assertEqual(tbv.label("temp", VALS)[0], "TEMP 56°C")
         self.assertEqual(tbv.label("temp", dict(VALS, temp=None))[0], "TEMP --")

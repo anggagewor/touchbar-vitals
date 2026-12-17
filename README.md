@@ -80,12 +80,12 @@ BG = "#333333"     # default widget background
 
 LAYOUT = [
     # (widget, boxes, background or None[, align])
-    ("cpu",   2, BG),
-    ("temp",  2, BG),
-    ("ram",   2, BG),
-    ("ssd",   2, BG),
-    ("bat",   2, BG),
-    ("gap",   7, None),          # blank space
+    ("cpu",   1, BG),          # 1 box: icon stacked over the value
+    ("temp",  1, BG),
+    ("ram",   1, BG),
+    ("ssd",   1, BG),
+    ("bat",   1, BG),
+    ("gap",  12, None),         # blank space
     ("vol-",  1, None),
     ("mute",  1, None),
     ("vol+",  1, None),
@@ -110,7 +110,7 @@ LAYOUT = [
 
 Rules:
 - The boxes in `LAYOUT` plus 1 (for esc) must not exceed `GRID`. If they do, the daemon refuses to write and logs `LAYOUT needs N boxes but GRID is M`.
-- A larger `GRID` gives finer boxes, but esc shrinks with them, since it is always one box. At 25, one box is about 71 px; a 1-box text tile like `CPU 25%` would clip, so text widgets need 2 boxes.
+- A larger `GRID` gives finer boxes, but esc shrinks with them, since it is always one box. At 25, one box is about 71 px; a 1-box vitals tile stacks its icon over the value (17 px text, fits `100%`); at 2+ boxes the icon sits beside the value. Text-only tiles (clock) still need 2 boxes.
 - Tile widths follow tiny-dfr's own layout: `unit = (2170 - 16 * (GRID - 1)) / GRID`, and an N-box button is `N * unit + (N - 1) * 16` px wide (it spans its inner gaps).
 - `align` only affects widgets that have a background, because tiny-dfr centres its own buttons.
 

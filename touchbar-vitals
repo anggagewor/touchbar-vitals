@@ -37,12 +37,12 @@ GREEN, RED, BLUE = "#4caf50", "#e53935", "#29b6f6"  # BLUE: on AC but held at th
 GRID = 25
 ALIGNS = ("left", "center", "right")
 LAYOUT = [
-    ("cpu", 2, BG),
-    ("temp", 2, BG),
-    ("ram", 2, BG),
-    ("ssd", 2, BG),
-    ("bat", 2, BG),
-    ("gap", 7, None),
+    ("cpu", 1, BG),
+    ("temp", 1, BG),
+    ("ram", 1, BG),
+    ("ssd", 1, BG),
+    ("bat", 1, BG),
+    ("gap", 12, None),
     ("vol-", 1, None),
     ("mute", 1, None),
     ("vol+", 1, None),
@@ -142,6 +142,10 @@ def svg(width, bg, text=None, fg=FG, icon=None, align="center", path=None):
         ix = {"start": pad, "middle": (width - 40) // 2, "end": width - pad - 40}[anchor]
         body = ('<svg x="%d" y="10" width="40" height="40" viewBox="0 -960 960 960"><path fill="%s" d="%s"/></svg>'
                 % (ix, fg, path))
+    elif path and width < 100:  # 1-box tile: no room beside the icon, so stack icon over value
+        body = ('<svg x="%d" y="5" width="26" height="26" viewBox="0 -960 960 960"><path fill="%s" d="%s"/></svg>'
+                '<text x="%d" y="52" font-family="sans-serif" font-weight="bold" font-size="17" fill="%s" '
+                'text-anchor="middle">%s</text>' % ((width - 26) // 2, fg, path, width // 2, fg, html.escape(text)))
     elif path:  # icon on the left, value aligned in the rest
         tx = {"start": pad + 34, "middle": (pad + 28 + width) // 2, "end": width - pad}[anchor]
         body = ('<svg x="%d" y="14" width="32" height="32" viewBox="0 -960 960 960"><path fill="%s" d="%s"/></svg>'
