@@ -12,6 +12,7 @@ import fcntl
 import glob
 import hashlib
 import html
+import math
 import os
 import re
 import shutil
@@ -301,7 +302,7 @@ def main():
         bat, status = battery()
         text, svgs = render({
             "cpu": cpu, "temp": cpu_temp(), "ram": mem_percent(read("/proc/meminfo")),
-            "ssd": round(100 * usage.used / usage.total),
+            "ssd": math.ceil(100 * usage.used / (usage.used + usage.free)),  # same as df Use%: reserved blocks excluded, rounded up
             "bat": bat, "charging": status == "Charging",
             "plugged": status in ("Not charging", "Full"), "clock": time.strftime("%H:%M"),
         })
